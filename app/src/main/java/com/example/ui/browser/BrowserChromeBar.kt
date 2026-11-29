@@ -70,6 +70,7 @@ import com.example.R
 import com.example.browser.engine.BrowserTab
 import com.example.browser.engine.NavigationController
 import com.example.browser.engine.PageSecurityState
+import com.example.data.SearchEngine
 import com.example.inspector.engine.ConsoleLogLevel
 import com.example.ui.theme.CharcoalSurface
 import com.example.ui.theme.DevAmber
@@ -94,9 +95,11 @@ import com.example.viewmodel.FindInPageState
 fun BrowserTopBar(
     tab: BrowserTab,
     tabCount: Int,
+    searchEngine: SearchEngine,
     isInspectorOpen: Boolean,
     findInPage: FindInPageState,
     onNavigateSubmit: (String) -> Unit,
+    onCycleSearchEngine: () -> Unit,
     onReloadOrStop: () -> Unit,
     onToggleInspector: () -> Unit,
     onOpenTabs: () -> Unit,
@@ -177,7 +180,11 @@ fun BrowserTopBar(
                 Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
                     if (textFieldValue.text.isEmpty()) {
                         Text(
-                            text = if (tab.isPrivate) "Private search or URL" else stringResource(R.string.address_bar_placeholder),
+                            text = if (tab.isPrivate) {
+                                "Private ${searchEngine.displayName} or URL"
+                            } else {
+                                "Search ${searchEngine.displayName} or URL"
+                            },
                             style = MaterialTheme.typography.bodyMedium,
                             color = InkMuted,
                             maxLines = 1,
@@ -211,6 +218,23 @@ fun BrowserTopBar(
                                 isFocused = focusState.isFocused
                             }
                     )
+                }
+
+                if (isFocused || tab.isHomePage) {
+                    Text(
+                        text = searchEngine.shortLabel,
+                        fontFamily = JetBrainsMonoFamily,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = PrismPurpleBright,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(PrismPurpleContainer)
+                            .clickable(onClick = onCycleSearchEngine)
+                            .padding(horizontal = 7.dp, vertical = 3.dp)
+                            .testTag("omnibox_engine_badge")
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
                 }
 
                 if (isFocused && textFieldValue.text.isNotEmpty()) {

@@ -172,10 +172,10 @@ abstract class BrowserDatabase : RoomDatabase() {
 }
 
 class BrowserStorage(private val database: BrowserDatabase) {
-    val bookmarks: Flow<List<BookmarkEntity>> = database.bookmarkDao().observeAll()
-    val history: Flow<List<HistoryEntity>> = database.historyDao().observeRecent()
-    val downloads: Flow<List<DownloadEntity>> = database.downloadDao().observeAll()
-    val sitePermissions: Flow<List<SitePermissionEntity>> = database.sitePermissionDao().observeAll()
+    val bookmarks: Flow<List<BookmarkEntity>> by lazy { database.bookmarkDao().observeAll() }
+    val history: Flow<List<HistoryEntity>> by lazy { database.historyDao().observeRecent() }
+    val downloads: Flow<List<DownloadEntity>> by lazy { database.downloadDao().observeAll() }
+    val sitePermissions: Flow<List<SitePermissionEntity>> by lazy { database.sitePermissionDao().observeAll() }
 
     suspend fun toggleBookmark(title: String, url: String): Boolean {
         val existing = database.bookmarkDao().findByUrl(url)

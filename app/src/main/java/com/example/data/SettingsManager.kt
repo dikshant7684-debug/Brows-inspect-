@@ -15,23 +15,26 @@ private val Context.settingsDataStore: DataStore<Preferences> by preferencesData
 
 enum class SearchEngine(
     val id: String,
+    val shortLabel: String,
     val displayName: String,
-    val queryUrlPrefix: String
+    val queryUrlPrefix: String,
+    val homeUrl: String
 ) {
-    GOOGLE("google", "Google", "https://www.google.com/search?q="),
-    DUCKDUCKGO("duckduckgo", "DuckDuckGo", "https://duckduckgo.com/?q="),
-    BING("bing", "Bing", "https://www.bing.com/search?q="),
-    BRAVE("brave", "Brave Search", "https://search.brave.com/search?q="),
-    ECOSIA("ecosia", "Ecosia", "https://www.ecosia.org/search?q=");
+    DUCKDUCKGO("duckduckgo", "DDG", "DuckDuckGo", "https://duckduckgo.com/?q=", "https://duckduckgo.com"),
+    GOOGLE("google", "Google", "Google", "https://www.google.com/search?q=", "https://www.google.com"),
+    BRAVE("brave", "Brave", "Brave Search", "https://search.brave.com/search?q=", "https://search.brave.com"),
+    BING("bing", "Bing", "Bing", "https://www.bing.com/search?q=", "https://www.bing.com"),
+    ECOSIA("ecosia", "Ecosia", "Ecosia", "https://www.ecosia.org/search?q=", "https://www.ecosia.org"),
+    STARTPAGE("startpage", "Startpage", "Startpage", "https://www.startpage.com/do/search?q=", "https://www.startpage.com");
 
     companion object {
         fun fromId(id: String?): SearchEngine =
-            entries.firstOrNull { it.id == id } ?: GOOGLE
+            entries.firstOrNull { it.id == id } ?: DUCKDUCKGO
     }
 }
 
 data class BrowserSettings(
-    val searchEngine: SearchEngine = SearchEngine.GOOGLE,
+    val searchEngine: SearchEngine = SearchEngine.DUCKDUCKGO,
     val javascriptEnabled: Boolean = true,
     val defaultDesktopMode: Boolean = false,
     val blockThirdPartyCookies: Boolean = true,

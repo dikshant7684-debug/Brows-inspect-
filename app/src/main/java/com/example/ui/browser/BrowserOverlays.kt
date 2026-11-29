@@ -622,7 +622,10 @@ fun SettingsOverlay(
                             selected = settings.searchEngine == engine,
                             onClick = { onSelectSearchEngine(engine) }
                         )
-                        Text(engine.displayName, style = MaterialTheme.typography.bodyLarge, color = InkPrimary)
+                        Column {
+                            Text(engine.displayName, style = MaterialTheme.typography.bodyLarge, color = InkPrimary)
+                            Text(engine.homeUrl.removePrefix("https://"), style = MaterialTheme.typography.bodySmall, color = InkMuted)
+                        }
                     }
                 }
             }

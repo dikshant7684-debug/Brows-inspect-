@@ -23,13 +23,18 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material.icons.filled.Warning
@@ -38,21 +43,29 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -63,6 +76,7 @@ import com.example.browser.engine.BrowserTab
 import com.example.browser.engine.SitePermissionRequest
 import com.example.browser.engine.SslErrorPrompt
 import com.example.data.BookmarkEntity
+import com.example.data.SearchEngine
 import com.example.ui.theme.CharcoalSurface
 import com.example.ui.theme.DevAmber
 import com.example.ui.theme.DevCoral
@@ -89,20 +103,23 @@ private data class QuickSite(
 )
 
 private val QUICK_SITES = listOf(
+    QuickSite("DuckDuckGo", "https://duckduckgo.com", "Private web search"),
     QuickSite("Example.com", "https://example.com", "Clean HTML baseline"),
     QuickSite("MDN Web Docs", "https://developer.mozilla.org", "DOM & CSS docs"),
     QuickSite("Wikipedia", "https://en.m.wikipedia.org", "Large DOM & images"),
     QuickSite("Hacker News", "https://news.ycombinator.com", "Dense list layout"),
-    QuickSite("React.dev", "https://react.dev", "SPA / JS app"),
-    QuickSite("Vuejs.org", "https://vuejs.org", "Reactive JS app")
+    QuickSite("React.dev", "https://react.dev", "SPA / JS app")
 )
 
 @Composable
 fun BrowserViewport(
     activeTab: BrowserTab,
+    searchEngine: SearchEngine,
     bookmarks: List<BookmarkEntity>,
     getWebView: (BrowserTab) -> WebView,
+    onNavigateInput: (String) -> Unit,
     onNavigateUrl: (String) -> Unit,
+    onSelectSearchEngine: (SearchEngine) -> Unit,
     onReloadTab: () -> Unit,
     onOpenInspector: () -> Unit,
     onTogglePicker: () -> Unit,
@@ -116,7 +133,10 @@ fun BrowserViewport(
         if (activeTab.isHomePage) {
             StartPageContent(
                 isPrivate = activeTab.isPrivate,
+                searchEngine = searchEngine,
                 bookmarks = bookmarks,
+                onSearchSubmit = onNavigateInput,
+                onSelectSearchEngine = onSelectSearchEngine,
                 onNavigateUrl = onNavigateUrl,
                 onOpenInspector = onOpenInspector
             )
@@ -262,10 +282,16 @@ fun BrowserViewport(
 @Composable
 private fun StartPageContent(
     isPrivate: Boolean,
+    searchEngine: SearchEngine,
     bookmarks: List<BookmarkEntity>,
+    onSearchSubmit: (String) -> Unit,
+    onSelectSearchEngine: (SearchEngine) -> Unit,
     onNavigateUrl: (String) -> Unit,
     onOpenInspector: () -> Unit
 ) {
+    var startSearchQuery by remember { mutableStateOf("") }
+    val focusManager = LocalFocusManager.current
+
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -279,8 +305,8 @@ private fun StartPageContent(
                 )
             )
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 20.dp, vertical = 24.dp),
-        verticalArrangement = Arrangement.spacedBy(20.dp)
+            .padding(horizontal = 20.dp, vertical = 20.dp),
+        verticalArrangement = Arrangement.spacedBy(18.dp)
     ) {
         // Brand Header
         Column(
@@ -290,7 +316,7 @@ private fun StartPageContent(
         ) {
             Box(
                 modifier = Modifier
-                    .size(56.dp)
+                    .size(52.dp)
                     .clip(RoundedCornerShape(16.dp))
                     .background(if (isPrivate) PrivateVioletSurface else PrismPurpleContainer)
                     .border(
@@ -304,7 +330,7 @@ private fun StartPageContent(
                     imageVector = if (isPrivate) Icons.Default.VisibilityOff else Icons.Default.Code,
                     contentDescription = null,
                     tint = PrismPurpleBright,
-                    modifier = Modifier.size(28.dp)
+                    modifier = Modifier.size(26.dp)
                 )
             }
             Text(
@@ -316,13 +342,113 @@ private fun StartPageContent(
                 text = if (isPrivate) {
                     "History, cookies, and form data stay isolated and are wiped when private tabs close."
                 } else {
-                    "Chromium-backed mobile browser with live DOM, CSS, Console, Network & Performance inspection."
+                    "Fast Chromium browser with DuckDuckGo search and live DOM, CSS, Console & Network inspection."
                 },
                 style = MaterialTheme.typography.bodySmall,
                 color = InkSecondary,
                 textAlign = TextAlign.Center,
                 modifier = Modifier.padding(horizontal = 12.dp)
             )
+        }
+
+        // Start Page Search Box + 1-Tap Search Engine Switcher
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(48.dp)
+                    .clip(RoundedCornerShape(24.dp))
+                    .background(GraphitePanel)
+                    .border(1.dp, HairlineBorder, RoundedCornerShape(24.dp))
+                    .padding(horizontal = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Search,
+                    contentDescription = null,
+                    tint = PrismPurpleBright,
+                    modifier = Modifier.size(19.dp)
+                )
+                Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                    if (startSearchQuery.isEmpty()) {
+                        Text(
+                            text = "Search ${searchEngine.displayName} or enter URL",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = InkMuted,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    BasicTextField(
+                        value = startSearchQuery,
+                        onValueChange = { startSearchQuery = it },
+                        singleLine = true,
+                        textStyle = MaterialTheme.typography.bodyMedium.copy(color = InkPrimary),
+                        cursorBrush = SolidColor(PrismPurple),
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                        keyboardActions = KeyboardActions(
+                            onSearch = {
+                                if (startSearchQuery.isNotBlank()) {
+                                    focusManager.clearFocus()
+                                    onSearchSubmit(startSearchQuery)
+                                    startSearchQuery = ""
+                                }
+                            }
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("start_page_search_input")
+                    )
+                }
+                if (startSearchQuery.isNotBlank()) {
+                    IconButton(
+                        onClick = {
+                            focusManager.clearFocus()
+                            onSearchSubmit(startSearchQuery)
+                            startSearchQuery = ""
+                        },
+                        modifier = Modifier.size(32.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                            contentDescription = "Search",
+                            tint = PrismPurpleBright,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                }
+            }
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                SearchEngine.entries.forEach { engine ->
+                    val selected = engine == searchEngine
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(if (selected) PrismPurpleContainer else GraphitePanel)
+                            .border(
+                                1.dp,
+                                if (selected) PrismPurple else HairlineBorder,
+                                RoundedCornerShape(16.dp)
+                            )
+                            .clickable { onSelectSearchEngine(engine) }
+                            .padding(horizontal = 12.dp, vertical = 6.dp)
+                            .testTag("search_engine_chip_${engine.id}")
+                    ) {
+                        Text(
+                            text = engine.displayName,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = if (selected) PrismPurpleBright else InkSecondary
+                        )
+                    }
+                }
+            }
         }
 
         // Quick Launch Sites for real-world browsing & testing

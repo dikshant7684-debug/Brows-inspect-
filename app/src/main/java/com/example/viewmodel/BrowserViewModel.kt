@@ -101,8 +101,8 @@ sealed class BrowserEvent {
 
 class BrowserViewModel(application: Application) : AndroidViewModel(application) {
 
-    private val database = BrowserDatabase.getInstance(application)
-    val storage = BrowserStorage(database)
+    private val database: BrowserDatabase by lazy { BrowserDatabase.getInstance(application) }
+    val storage: BrowserStorage by lazy { BrowserStorage(database) }
     val settingsManager = SettingsManager(application)
     val inspectionEngine = InspectionEngine()
     private val tabManager = TabManager()
@@ -115,7 +115,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
 
     val settings: StateFlow<BrowserSettings> = settingsManager.settings.stateIn(
         scope = viewModelScope,
-        started = SharingStarted.Eagerly,
+        started = SharingStarted.WhileSubscribed(5000),
         initialValue = BrowserSettings()
     )
 
@@ -385,9 +385,13 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
 
     init {
         viewModelScope.launch {
-            settingsManager.settings.collect { loaded ->
+            settings.collect { loaded ->
                 _uiState.update {
-                    it.copy(selectedInspectorTab = InspectorTab.fromIndex(loaded.lastInspectorTabIndex))
+                    if (it.selectedInspectorTab.index != loaded.lastInspectorTabIndex) {
+                        it.copy(selectedInspectorTab = InspectorTab.fromIndex(loaded.lastInspectorTabIndex))
+                    } else {
+                        it
+                    }
                 }
             }
         }

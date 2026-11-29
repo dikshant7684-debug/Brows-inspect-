@@ -49,6 +49,7 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.browser.engine.NavigationController
+import com.example.data.SearchEngine
 import com.example.ui.browser.BookmarksOverlay
 import com.example.ui.browser.BrowserBottomNavBar
 import com.example.ui.browser.BrowserOverflowMenuSheet
@@ -177,9 +178,15 @@ fun PrismBrowserApp(viewModel: BrowserViewModel) {
                 BrowserTopBar(
                     tab = activeTab,
                     tabCount = uiState.tabState.tabs.size,
+                    searchEngine = settings.searchEngine,
                     isInspectorOpen = uiState.isInspectorOpen,
                     findInPage = uiState.findInPage,
                     onNavigateSubmit = { viewModel.navigateFromOmnibox(it) },
+                    onCycleSearchEngine = {
+                        val engines = SearchEngine.entries
+                        val next = engines[(engines.indexOf(settings.searchEngine) + 1) % engines.size]
+                        viewModel.setSearchEngine(next)
+                    },
                     onReloadOrStop = { viewModel.reloadOrStop() },
                     onToggleInspector = { viewModel.toggleInspector() },
                     onOpenTabs = { viewModel.openOverlay(ActiveOverlayScreen.TABS) },
@@ -202,9 +209,12 @@ fun PrismBrowserApp(viewModel: BrowserViewModel) {
                     Row(modifier = Modifier.fillMaxSize()) {
                         BrowserViewport(
                             activeTab = activeTab,
+                            searchEngine = settings.searchEngine,
                             bookmarks = bookmarks,
                             getWebView = { viewModel.getOrCreateActiveWebView(it) },
+                            onNavigateInput = { viewModel.navigateFromOmnibox(it) },
                             onNavigateUrl = { viewModel.navigateTabToUrl(activeTab.id, it) },
+                            onSelectSearchEngine = { viewModel.setSearchEngine(it) },
                             onReloadTab = { viewModel.reloadOrStop() },
                             onOpenInspector = { viewModel.setInspectorOpen(true) },
                             onTogglePicker = { viewModel.toggleElementPicker() },
@@ -248,9 +258,12 @@ fun PrismBrowserApp(viewModel: BrowserViewModel) {
                     Column(modifier = Modifier.fillMaxSize()) {
                         BrowserViewport(
                             activeTab = activeTab,
+                            searchEngine = settings.searchEngine,
                             bookmarks = bookmarks,
                             getWebView = { viewModel.getOrCreateActiveWebView(it) },
+                            onNavigateInput = { viewModel.navigateFromOmnibox(it) },
                             onNavigateUrl = { viewModel.navigateTabToUrl(activeTab.id, it) },
+                            onSelectSearchEngine = { viewModel.setSearchEngine(it) },
                             onReloadTab = { viewModel.reloadOrStop() },
                             onOpenInspector = { viewModel.setInspectorOpen(true) },
                             onTogglePicker = { viewModel.toggleElementPicker() },

@@ -107,10 +107,13 @@ class BrowserEngine(
     private val sessionTokens = linkedMapOf<String, String>()
     private val mainHandler = Handler(Looper.getMainLooper())
     private var defaultMobileUserAgent: String? = null
+    private var debuggingEnabled = false
 
-    init {
-        // Enables Chrome DevTools Protocol remote debugging (chrome://inspect) in addition to on-device DevTools
-        runCatching { WebView.setWebContentsDebuggingEnabled(true) }
+    private fun ensureWebContentsDebugging() {
+        if (!debuggingEnabled) {
+            debuggingEnabled = true
+            runCatching { WebView.setWebContentsDebuggingEnabled(true) }
+        }
     }
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -122,6 +125,8 @@ class BrowserEngine(
             applySettings(existing, tab, settings)
             return existing
         }
+
+        ensureWebContentsDebugging()
 
         val webView = WebView(appContext).apply {
             layoutParams = ViewGroup.LayoutParams(

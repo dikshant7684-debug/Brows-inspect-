@@ -22,17 +22,23 @@ import org.junit.Test
 class PrismBrowserTests {
 
     @Test
-    fun `navigation controller resolves domains, localhost, and search queries safely`() {
-        assertEquals("https://example.com", NavigationController.resolveInputToUrl("example.com", SearchEngine.GOOGLE))
-        assertEquals("http://localhost:3000/app", NavigationController.resolveInputToUrl("localhost:3000/app", SearchEngine.GOOGLE))
+    fun `navigation controller resolves domains, localhost, and duckduckgo default search safely`() {
+        assertEquals(SearchEngine.DUCKDUCKGO, com.example.data.BrowserSettings().searchEngine)
+        assertEquals(SearchEngine.DUCKDUCKGO, SearchEngine.fromId(null))
+        assertEquals("https://example.com", NavigationController.resolveInputToUrl("example.com", SearchEngine.DUCKDUCKGO))
+        assertEquals("http://localhost:3000/app", NavigationController.resolveInputToUrl("localhost:3000/app", SearchEngine.DUCKDUCKGO))
         assertEquals(
             "https://duckduckgo.com/?q=compose+webview",
             NavigationController.resolveInputToUrl("compose webview", SearchEngine.DUCKDUCKGO)
         )
+        assertEquals(
+            "https://www.startpage.com/do/search?q=privacy+search",
+            NavigationController.resolveInputToUrl("privacy search", SearchEngine.STARTPAGE)
+        )
         // Unsafe javascript: scheme from omnibox is treated as a search query instead of executing
         assertTrue(
-            NavigationController.resolveInputToUrl("javascript:alert(1)", SearchEngine.GOOGLE)
-                .startsWith("https://www.google.com/search?q=")
+            NavigationController.resolveInputToUrl("javascript:alert(1)", SearchEngine.DUCKDUCKGO)
+                .startsWith("https://duckduckgo.com/?q=")
         )
         assertFalse(NavigationController.isAllowedWebNavigation("file:///etc/passwd"))
         assertFalse(NavigationController.isAllowedWebNavigation("javascript:alert(1)"))
