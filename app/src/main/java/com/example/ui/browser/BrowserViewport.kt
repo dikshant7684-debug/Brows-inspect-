@@ -27,11 +27,14 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.Code
+import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Language
+import androidx.compose.material.icons.filled.NewReleases
 import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
@@ -71,16 +74,19 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import com.example.BuildConfig
 import com.example.R
 import com.example.browser.engine.BrowserTab
 import com.example.browser.engine.SitePermissionRequest
 import com.example.browser.engine.SslErrorPrompt
+import com.example.data.AppReleaseInfo
 import com.example.data.BookmarkEntity
 import com.example.data.SearchEngine
 import com.example.ui.theme.CharcoalSurface
 import com.example.ui.theme.DevAmber
 import com.example.ui.theme.DevCoral
 import com.example.ui.theme.DevCoralContainer
+import com.example.ui.theme.DevEmerald
 import com.example.ui.theme.GraphiteElevated
 import com.example.ui.theme.GraphitePanel
 import com.example.ui.theme.HairlineBorder
@@ -721,3 +727,166 @@ fun ExternalSchemePromptDialog(
         }
     )
 }
+
+@Composable
+fun AppUpdateAvailableDialog(
+    release: AppReleaseInfo,
+    onUpdateNow: (downloadApk: Boolean) -> Unit,
+    onSkipVersion: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val hasApk = !release.apkDownloadUrl.isNullOrBlank()
+    val sizeLabel = release.apkSizeBytes?.takeIf { it > 0 }?.let { bytes ->
+        val mb = bytes / (1024.0 * 1024.0)
+        String.format(java.util.Locale.US, "%.1f MB", mb)
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = GraphitePanel,
+        modifier = Modifier.testTag("update_available_dialog"),
+        icon = {
+            Icon(
+                imageVector = Icons.Default.NewReleases,
+                contentDescription = null,
+                tint = PrismPurpleBright
+            )
+        },
+        title = {
+            Text(
+                text = "New Version Available",
+                color = InkPrimary
+            )
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = "v${BuildConfig.VERSION_NAME}",
+                        fontFamily = JetBrainsMonoFamily,
+                        fontSize = 11.sp,
+                        color = InkMuted,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(GraphiteElevated)
+                            .padding(horizontal = 8.dp, vertical = 3.dp)
+                    )
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                        contentDescription = null,
+                        tint = InkMuted,
+                        modifier = Modifier.size(14.dp)
+                    )
+                    Text(
+                        text = release.tagName,
+                        fontFamily = JetBrainsMonoFamily,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = DevEmerald,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(PrismPurpleContainer)
+                            .border(1.dp, PrismPurple.copy(alpha = 0.45f), RoundedCornerShape(6.dp))
+                            .padding(horizontal = 8.dp, vertical = 3.dp)
+                    )
+                }
+
+                if (release.title.isNotBlank() && release.title != release.tagName) {
+                    Text(
+                        text = release.title,
+                        style = MaterialTheme.typography.titleSmall,
+                        color = InkPrimary
+                    )
+                }
+
+                val notes = release.releaseNotes.ifBlank {
+                    "A new GitHub release (${release.tagName}) is ready with updates and fixes."
+                }
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 170.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(ObsidianBase.copy(alpha = 0.7f))
+                        .border(1.dp, HairlineBorder, RoundedCornerShape(8.dp))
+                        .verticalScroll(rememberScrollState())
+                        .padding(10.dp)
+                ) {
+                    Text(
+                        text = notes,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = InkSecondary
+                    )
+                }
+
+                if (hasApk && !release.apkFileName.isNullOrBlank()) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Download,
+                            contentDescription = null,
+                            tint = PrismPurpleBright,
+                            modifier = Modifier.size(15.dp)
+                        )
+                        Text(
+                            text = if (sizeLabel != null) "${release.apkFileName} • $sizeLabel" else release.apkFileName,
+                            fontFamily = JetBrainsMonoFamily,
+                            fontSize = 10.5.sp,
+                            color = InkSecondary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    TextButton(
+                        onClick = onSkipVersion,
+                        modifier = Modifier.testTag("update_skip_button")
+                    ) {
+                        Text("Skip version", color = InkMuted)
+                    }
+                    if (hasApk) {
+                        TextButton(
+                            onClick = { onUpdateNow(false) },
+                            modifier = Modifier.testTag("update_view_github_button")
+                        ) {
+                            Text("View release", color = PrismPurpleBright)
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = { onUpdateNow(hasApk) },
+                colors = ButtonDefaults.buttonColors(containerColor = PrismPurple),
+                modifier = Modifier.testTag("update_now_button")
+            ) {
+                Text(
+                    text = if (hasApk) "Download Update" else "Open Release",
+                    color = ObsidianBase,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
+        },
+        dismissButton = {
+            TextButton(
+                onClick = onDismiss,
+                modifier = Modifier.testTag("update_later_button")
+            ) {
+                Text("Later", color = InkSecondary)
+            }
+        }
+    )
+}
+

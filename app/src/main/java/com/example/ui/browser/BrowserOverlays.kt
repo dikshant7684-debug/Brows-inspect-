@@ -43,6 +43,7 @@ import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -50,12 +51,15 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -70,6 +74,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.BuildConfig
 import com.example.R
 import com.example.browser.engine.BrowserTab
 import com.example.browser.engine.TabManagerState
@@ -579,11 +584,16 @@ fun SitePermissionsOverlay(
 @Composable
 fun SettingsOverlay(
     settings: BrowserSettings,
+    isCheckingForUpdates: Boolean,
+    lastUpdateStatusMessage: String?,
     onSelectSearchEngine: (SearchEngine) -> Unit,
     onToggleJavascript: (Boolean) -> Unit,
     onToggleDefaultDesktop: (Boolean) -> Unit,
     onToggleBlockThirdPartyCookies: (Boolean) -> Unit,
     onToggleClearPrivateOnClose: (Boolean) -> Unit,
+    onToggleAutoCheckUpdates: (Boolean) -> Unit,
+    onUpdateGithubRepo: (String) -> Unit,
+    onCheckForUpdates: (String) -> Unit,
     onClearBrowsingData: (Boolean, Boolean, Boolean, Boolean) -> Unit,
     onClose: () -> Unit
 ) {
@@ -591,6 +601,13 @@ fun SettingsOverlay(
     var clearCookies by remember { mutableStateOf(true) }
     var clearCache by remember { mutableStateOf(true) }
     var clearWebStorage by remember { mutableStateOf(true) }
+    var repoDraft by remember(settings.githubRepo) { mutableStateOf(settings.githubRepo) }
+
+    LaunchedEffect(settings.githubRepo) {
+        if (repoDraft.isBlank() && settings.githubRepo.isNotBlank()) {
+            repoDraft = settings.githubRepo
+        }
+    }
 
     OverlayScaffold(title = stringResource(R.string.title_settings), onBack = onClose) { padding ->
         Column(
@@ -646,6 +663,95 @@ fun SettingsOverlay(
                 SettingToggleRow("Block Third-Party Cookies", "Restrict cross-site tracking cookies", settings.blockThirdPartyCookies, onToggleBlockThirdPartyCookies)
                 HorizontalDivider(color = SubtleDivider)
                 SettingToggleRow("Wipe Data on Private Tab Close", "Flush WebView cookies & storage when last private tab closes", settings.clearPrivateDataOnClose, onToggleClearPrivateOnClose)
+            }
+
+            Text("APP UPDATES (GITHUB RELEASES)", style = MaterialTheme.typography.labelSmall, color = InkMuted)
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(GraphitePanel)
+                    .border(1.dp, HairlineBorder, RoundedCornerShape(12.dp))
+                    .padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("Installed version", style = MaterialTheme.typography.bodyMedium, color = InkSecondary)
+                    Text(
+                        text = "v${BuildConfig.VERSION_NAME} (build ${BuildConfig.VERSION_CODE})",
+                        fontFamily = JetBrainsMonoFamily,
+                        fontSize = 11.5.sp,
+                        color = PrismPurpleBright
+                    )
+                }
+                HorizontalDivider(color = SubtleDivider)
+                SettingToggleRow(
+                    title = "Auto-check on launch",
+                    subtitle = "Prompt when a newer GitHub Release is published",
+                    checked = settings.autoCheckUpdates,
+                    onCheckedChange = onToggleAutoCheckUpdates
+                )
+                OutlinedTextField(
+                    value = repoDraft,
+                    onValueChange = { repoDraft = it },
+                    label = { Text("GitHub Repository (owner/repo)") },
+                    placeholder = { Text("e.g. username/prism-browser") },
+                    singleLine = true,
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = PrismPurple,
+                        unfocusedBorderColor = HairlineBorder,
+                        focusedTextColor = InkPrimary,
+                        unfocusedTextColor = InkPrimary
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("github_repo_input")
+                )
+                Text(
+                    text = "GitHub Actions releases automatically embed your repository here. For local builds, enter owner/repo and tap Check Now.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = InkMuted
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    OutlinedButton(
+                        onClick = { onUpdateGithubRepo(repoDraft) },
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text("Save Repo", color = InkPrimary)
+                    }
+                    Button(
+                        onClick = { onCheckForUpdates(repoDraft) },
+                        enabled = !isCheckingForUpdates,
+                        colors = ButtonDefaults.buttonColors(containerColor = PrismPurple),
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("check_updates_button")
+                    ) {
+                        if (isCheckingForUpdates) {
+                            CircularProgressIndicator(
+                                color = ObsidianBase,
+                                strokeWidth = 2.dp,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        } else {
+                            Text("Check Now", color = ObsidianBase, fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+                }
+                if (!lastUpdateStatusMessage.isNullOrBlank()) {
+                    Text(
+                        text = lastUpdateStatusMessage,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = InkSecondary
+                    )
+                }
             }
 
             Text("CLEAR BROWSING DATA", style = MaterialTheme.typography.labelSmall, color = InkMuted)

@@ -13,11 +13,22 @@ android {
   compileSdk { version = release(36) { minorApiLevel = 1 } }
 
   defaultConfig {
+    val appVersionCode = (project.findProperty("APP_VERSION_CODE") as? String)?.toIntOrNull() ?: 1
+    val appVersionName = (project.findProperty("APP_VERSION_NAME") as? String)
+      ?.trim()
+      ?.takeIf { it.isNotBlank() }
+      ?: "1.0.0"
+    val githubRepo = (project.findProperty("GITHUB_REPO") as? String)
+      ?.trim()
+      ?.takeIf { it.isNotBlank() }
+      ?: System.getenv("GITHUB_REPOSITORY")?.trim().orEmpty()
+
     applicationId = "com.aistudio.prismbrowser.qvxkmp"
     minSdk = 24
     targetSdk = 36
-    versionCode = 1
-    versionName = "1.0"
+    versionCode = appVersionCode
+    versionName = appVersionName
+    buildConfigField("String", "GITHUB_REPO", "\"${githubRepo.replace("\"", "\\\"")}\"")
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }

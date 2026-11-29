@@ -11,6 +11,7 @@ import android.webkit.WebView
 import androidx.core.net.toUri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.BuildConfig
 import com.example.browser.engine.BrowserEngine
 import com.example.browser.engine.BrowserEngineListener
 import com.example.browser.engine.BrowserTab
@@ -21,6 +22,8 @@ import com.example.browser.engine.SitePermissionRequest
 import com.example.browser.engine.SslErrorPrompt
 import com.example.browser.engine.TabManager
 import com.example.browser.engine.TabManagerState
+import com.example.data.AppReleaseInfo
+import com.example.data.AppUpdateChecker
 import com.example.data.BookmarkEntity
 import com.example.data.BrowserDatabase
 import com.example.data.BrowserSettings
@@ -30,6 +33,7 @@ import com.example.data.HistoryEntity
 import com.example.data.SearchEngine
 import com.example.data.SettingsManager
 import com.example.data.SitePermissionEntity
+import com.example.data.UpdateCheckResult
 import com.example.inspector.engine.ConsoleLogEntry
 import com.example.inspector.engine.ConsoleLogLevel
 import com.example.inspector.engine.InspectionBridgeCallbacks
@@ -39,6 +43,7 @@ import com.example.inspector.engine.JavaScriptConsole
 import com.example.inspector.engine.NetworkRequestEntry
 import com.example.inspector.engine.ResponsivePreset
 import com.example.inspector.engine.TabInspectionContext
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -46,6 +51,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -87,7 +93,10 @@ data class BrowserUiState(
     val pendingSitePermission: SitePermissionRequest? = null,
     val pendingExternalUrl: String? = null,
     val domSearchQuery: String = "",
-    val htmlCustomView: View? = null
+    val htmlCustomView: View? = null,
+    val pendingUpdateRelease: AppReleaseInfo? = null,
+    val isCheckingForUpdates: Boolean = false,
+    val lastUpdateStatusMessage: String? = null
 ) {
     val activeTab: BrowserTab?
         get() = tabState.activeTab
@@ -393,6 +402,17 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
                         it
                     }
                 }
+            }
+        }
+        viewModelScope.launch {
+            delay(600)
+            val initialSettings = settingsManager.settings.first()
+            if (initialSettings.autoCheckUpdates && initialSettings.githubRepo.isNotBlank()) {
+                checkForUpdatesInternal(
+                    repoInput = initialSettings.githubRepo,
+                    skippedTag = initialSettings.skippedUpdateTag,
+                    manual = false
+                )
             }
         }
     }
@@ -715,6 +735,120 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
 
     fun setClearPrivateOnClose(enabled: Boolean) = viewModelScope.launch {
         settingsManager.setClearPrivateDataOnClose(enabled)
+    }
+
+    fun setGithubRepo(repo: String) = viewModelScope.launch {
+        settingsManager.setGithubRepo(repo)
+        _uiState.update { it.copy(lastUpdateStatusMessage = null) }
+    }
+
+    fun setAutoCheckUpdates(enabled: Boolean) = viewModelScope.launch {
+        settingsManager.setAutoCheckUpdates(enabled)
+    }
+
+    fun checkForUpdatesManually(repoOverride: String? = null) = viewModelScope.launch {
+        val currentSettings = settingsManager.settings.first()
+        val targetRepo = (repoOverride ?: currentSettings.githubRepo).trim()
+        if (repoOverride != null && targetRepo != currentSettings.githubRepo) {
+            settingsManager.setGithubRepo(targetRepo)
+        }
+        checkForUpdatesInternal(
+            repoInput = targetRepo,
+            skippedTag = "",
+            manual = true
+        )
+    }
+
+    private suspend fun checkForUpdatesInternal(
+        repoInput: String,
+        skippedTag: String,
+        manual: Boolean
+    ) {
+        if (manual) {
+            _uiState.update { it.copy(isCheckingForUpdates = true, lastUpdateStatusMessage = null) }
+        }
+        when (val result = AppUpdateChecker.checkLatestRelease(repoInput, BuildConfig.VERSION_NAME)) {
+            is UpdateCheckResult.UpdateAvailable -> {
+                if (!manual && result.release.tagName == skippedTag) {
+                    _uiState.update { it.copy(isCheckingForUpdates = false) }
+                } else {
+                    _uiState.update {
+                        it.copy(
+                            isCheckingForUpdates = false,
+                            pendingUpdateRelease = result.release,
+                            lastUpdateStatusMessage = "Update available: ${result.release.tagName}"
+                        )
+                    }
+                }
+            }
+            is UpdateCheckResult.UpToDate -> {
+                val msg = if (result.latestTag != null) {
+                    "Up to date (installed v${result.currentVersion}, latest ${result.latestTag})"
+                } else {
+                    "No published releases found yet (installed v${result.currentVersion})"
+                }
+                _uiState.update {
+                    it.copy(
+                        isCheckingForUpdates = false,
+                        lastUpdateStatusMessage = msg
+                    )
+                }
+                if (manual) emitToast(msg)
+            }
+            is UpdateCheckResult.RepoNotConfigured -> {
+                val msg = "Enter a GitHub repository (owner/repo) to check releases"
+                _uiState.update {
+                    it.copy(
+                        isCheckingForUpdates = false,
+                        lastUpdateStatusMessage = msg
+                    )
+                }
+                if (manual) emitToast(msg)
+            }
+            is UpdateCheckResult.Error -> {
+                _uiState.update {
+                    it.copy(
+                        isCheckingForUpdates = false,
+                        lastUpdateStatusMessage = result.message
+                    )
+                }
+                if (manual) emitToast("Update check failed: ${result.message}")
+            }
+        }
+    }
+
+    fun dismissUpdateDialog() {
+        _uiState.update { it.copy(pendingUpdateRelease = null) }
+    }
+
+    fun skipUpdateVersion() {
+        val release = _uiState.value.pendingUpdateRelease ?: return
+        _uiState.update { it.copy(pendingUpdateRelease = null) }
+        viewModelScope.launch {
+            settingsManager.setSkippedUpdateTag(release.tagName)
+            emitToast("Skipped ${release.tagName}. You can still update from Settings.")
+        }
+    }
+
+    fun openUpdateRelease(downloadApk: Boolean) {
+        val release = _uiState.value.pendingUpdateRelease ?: return
+        _uiState.update { it.copy(pendingUpdateRelease = null) }
+        val activeTabId = _uiState.value.activeTab?.id ?: "tab-default"
+        val apkUrl = release.apkDownloadUrl
+        if (downloadApk && !apkUrl.isNullOrBlank()) {
+            startDownload(
+                DownloadRequestInfo(
+                    tabId = activeTabId,
+                    url = apkUrl,
+                    userAgent = "PrismBrowser/${BuildConfig.VERSION_NAME}",
+                    contentDisposition = "attachment; filename=\"${release.apkFileName ?: "prism-browser-${release.versionName}.apk"}\"",
+                    mimeType = "application/vnd.android.package-archive",
+                    contentLength = release.apkSizeBytes ?: -1L
+                )
+            )
+        } else {
+            createNewTab(url = release.htmlUrl, isPrivate = false)
+        }
     }
 
     fun revokeSitePermission(origin: String, permissionType: String) = viewModelScope.launch {

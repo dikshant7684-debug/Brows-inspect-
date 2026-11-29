@@ -50,6 +50,7 @@ import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.browser.engine.NavigationController
 import com.example.data.SearchEngine
+import com.example.ui.browser.AppUpdateAvailableDialog
 import com.example.ui.browser.BookmarksOverlay
 import com.example.ui.browser.BrowserBottomNavBar
 import com.example.ui.browser.BrowserOverflowMenuSheet
@@ -402,11 +403,16 @@ fun PrismBrowserApp(viewModel: BrowserViewModel) {
                 )
                 ActiveOverlayScreen.SETTINGS -> SettingsOverlay(
                     settings = settings,
+                    isCheckingForUpdates = uiState.isCheckingForUpdates,
+                    lastUpdateStatusMessage = uiState.lastUpdateStatusMessage,
                     onSelectSearchEngine = { viewModel.setSearchEngine(it) },
                     onToggleJavascript = { viewModel.setJavascriptEnabled(it) },
                     onToggleDefaultDesktop = { viewModel.setDefaultDesktopMode(it) },
                     onToggleBlockThirdPartyCookies = { viewModel.setBlockThirdPartyCookies(it) },
                     onToggleClearPrivateOnClose = { viewModel.setClearPrivateOnClose(it) },
+                    onToggleAutoCheckUpdates = { viewModel.setAutoCheckUpdates(it) },
+                    onUpdateGithubRepo = { viewModel.setGithubRepo(it) },
+                    onCheckForUpdates = { viewModel.checkForUpdatesManually(it) },
                     onClearBrowsingData = { h, c, ca, ws -> viewModel.clearBrowsingData(h, c, ca, ws) },
                     onClose = { viewModel.closeOverlay() }
                 )
@@ -470,6 +476,15 @@ fun PrismBrowserApp(viewModel: BrowserViewModel) {
                 url = extUrl,
                 onOpen = { viewModel.confirmExternalUrl(open = true) },
                 onCancel = { viewModel.confirmExternalUrl(open = false) }
+            )
+        }
+
+        uiState.pendingUpdateRelease?.let { release ->
+            AppUpdateAvailableDialog(
+                release = release,
+                onUpdateNow = { downloadApk -> viewModel.openUpdateRelease(downloadApk) },
+                onSkipVersion = { viewModel.skipUpdateVersion() },
+                onDismiss = { viewModel.dismissUpdateDialog() }
             )
         }
     }

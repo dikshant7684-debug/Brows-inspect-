@@ -84,11 +84,38 @@ jobs:
             yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null 2>&1 || true
           fi
 
+      - name: Determine Release Tag & App Version
+        id: meta
+        run: |
+          if [[ "${{ github.ref }}" == refs/tags/* ]]; then
+            TAG="${GITHUB_REF#refs/tags/}"
+            PRERELEASE="false"
+          elif [ -n "${{ inputs.release_tag }}" ]; then
+            TAG="${{ inputs.release_tag }}"
+            PRERELEASE="false"
+          else
+            TAG="v1.0.${{ github.run_number }}"
+            PRERELEASE="false"
+          fi
+          VERSION_NAME="${TAG#v}"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "version_name=$VERSION_NAME" >> "$GITHUB_OUTPUT"
+          echo "version_code=${{ github.run_number }}" >> "$GITHUB_OUTPUT"
+          echo "prerelease=$PRERELEASE" >> "$GITHUB_OUTPUT"
+
       - name: Run Unit & Robolectric Tests
-        run: gradle :app:testDebugUnitTest --no-daemon
+        run: >
+          gradle :app:testDebugUnitTest --no-daemon
+          -PAPP_VERSION_NAME="${{ steps.meta.outputs.version_name }}"
+          -PAPP_VERSION_CODE="${{ steps.meta.outputs.version_code }}"
+          -PGITHUB_REPO="${{ github.repository }}"
 
       - name: Build Debug & Release APKs and Release AAB
-        run: gradle :app:assembleDebug :app:assembleRelease :app:bundleRelease --no-daemon
+        run: >
+          gradle :app:assembleDebug :app:assembleRelease :app:bundleRelease --no-daemon
+          -PAPP_VERSION_NAME="${{ steps.meta.outputs.version_name }}"
+          -PAPP_VERSION_CODE="${{ steps.meta.outputs.version_code }}"
+          -PGITHUB_REPO="${{ github.repository }}"
 
       - name: Upload Test Reports
         if: always()
@@ -105,23 +132,6 @@ jobs:
             app/build/outputs/apk/debug/*.apk
             app/build/outputs/apk/release/*.apk
             app/build/outputs/bundle/release/*.aab
-
-      - name: Determine Release Tag
-        if: github.event_name != 'pull_request'
-        id: meta
-        run: |
-          if [[ "${{ github.ref }}" == refs/tags/* ]]; then
-            TAG="${GITHUB_REF#refs/tags/}"
-            PRERELEASE="false"
-          elif [ -n "${{ inputs.release_tag }}" ]; then
-            TAG="${{ inputs.release_tag }}"
-            PRERELEASE="false"
-          else
-            TAG="v1.0.${{ github.run_number }}"
-            PRERELEASE="false"
-          fi
-          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
-          echo "prerelease=$PRERELEASE" >> "$GITHUB_OUTPUT"
 
       - name: Create GitHub Release
         if: github.event_name != 'pull_request'

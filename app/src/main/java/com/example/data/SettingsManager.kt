@@ -8,6 +8,7 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.example.BuildConfig
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
@@ -39,7 +40,10 @@ data class BrowserSettings(
     val defaultDesktopMode: Boolean = false,
     val blockThirdPartyCookies: Boolean = true,
     val clearPrivateDataOnClose: Boolean = true,
-    val lastInspectorTabIndex: Int = 0
+    val lastInspectorTabIndex: Int = 0,
+    val githubRepo: String = BuildConfig.GITHUB_REPO,
+    val autoCheckUpdates: Boolean = true,
+    val skippedUpdateTag: String = ""
 )
 
 class SettingsManager(private val context: Context) {
@@ -50,6 +54,9 @@ class SettingsManager(private val context: Context) {
         val BLOCK_THIRD_PARTY_COOKIES = booleanPreferencesKey("block_third_party_cookies")
         val CLEAR_PRIVATE_ON_CLOSE = booleanPreferencesKey("clear_private_on_close")
         val LAST_INSPECTOR_TAB = intPreferencesKey("last_inspector_tab")
+        val GITHUB_REPO = stringPreferencesKey("github_repo")
+        val AUTO_CHECK_UPDATES = booleanPreferencesKey("auto_check_updates")
+        val SKIPPED_UPDATE_TAG = stringPreferencesKey("skipped_update_tag")
     }
 
     val settings: Flow<BrowserSettings> = context.settingsDataStore.data.map { prefs ->
@@ -59,7 +66,10 @@ class SettingsManager(private val context: Context) {
             defaultDesktopMode = prefs[Keys.DEFAULT_DESKTOP_MODE] ?: false,
             blockThirdPartyCookies = prefs[Keys.BLOCK_THIRD_PARTY_COOKIES] ?: true,
             clearPrivateDataOnClose = prefs[Keys.CLEAR_PRIVATE_ON_CLOSE] ?: true,
-            lastInspectorTabIndex = (prefs[Keys.LAST_INSPECTOR_TAB] ?: 0).coerceIn(0, 5)
+            lastInspectorTabIndex = (prefs[Keys.LAST_INSPECTOR_TAB] ?: 0).coerceIn(0, 5),
+            githubRepo = prefs[Keys.GITHUB_REPO]?.takeIf { it.isNotBlank() } ?: BuildConfig.GITHUB_REPO,
+            autoCheckUpdates = prefs[Keys.AUTO_CHECK_UPDATES] ?: true,
+            skippedUpdateTag = prefs[Keys.SKIPPED_UPDATE_TAG] ?: ""
         )
     }
 
@@ -85,5 +95,18 @@ class SettingsManager(private val context: Context) {
 
     suspend fun setLastInspectorTabIndex(index: Int) {
         context.settingsDataStore.edit { it[Keys.LAST_INSPECTOR_TAB] = index.coerceIn(0, 5) }
+    }
+
+    suspend fun setGithubRepo(repo: String) {
+        val normalized = AppUpdateChecker.normalizeRepoSlug(repo) ?: repo.trim()
+        context.settingsDataStore.edit { it[Keys.GITHUB_REPO] = normalized }
+    }
+
+    suspend fun setAutoCheckUpdates(enabled: Boolean) {
+        context.settingsDataStore.edit { it[Keys.AUTO_CHECK_UPDATES] = enabled }
+    }
+
+    suspend fun setSkippedUpdateTag(tag: String) {
+        context.settingsDataStore.edit { it[Keys.SKIPPED_UPDATE_TAG] = tag.trim() }
     }
 }

@@ -3,6 +3,7 @@ package com.example
 import com.example.browser.engine.NavigationController
 import com.example.browser.engine.PageSecurityState
 import com.example.browser.engine.TabManager
+import com.example.data.AppUpdateChecker
 import com.example.data.SearchEngine
 import com.example.inspector.engine.InspectorJsBridge
 import com.example.inspector.engine.NetworkMonitor
@@ -142,5 +143,63 @@ class PrismBrowserTests {
         val t1 = InspectorJsBridge.generateSessionToken()
         val t2 = InspectorJsBridge.generateSessionToken()
         assertNotEquals(t1, t2)
+    }
+
+    @Test
+    fun `app update checker compares semantic versions and normalizes github repo slugs`() {
+        assertEquals("octocat/prism-browser", AppUpdateChecker.normalizeRepoSlug("octocat/prism-browser"))
+        assertEquals("octocat/prism-browser", AppUpdateChecker.normalizeRepoSlug("https://github.com/octocat/prism-browser/releases"))
+        assertEquals("octocat/prism-browser", AppUpdateChecker.normalizeRepoSlug("https://github.com/octocat/prism-browser.git"))
+        assertNull(AppUpdateChecker.normalizeRepoSlug("not-a-valid-repo"))
+
+        assertTrue(AppUpdateChecker.isNewerVersion("v1.0.2", "1.0.1"))
+        assertTrue(AppUpdateChecker.isNewerVersion("v1.0.10", "1.0.2"))
+        assertTrue(AppUpdateChecker.isNewerVersion("v1.1", "1.0.9"))
+        assertTrue(AppUpdateChecker.isNewerVersion("v2.0.0", "1.9.9"))
+        assertTrue(AppUpdateChecker.isNewerVersion("1.0.2", "1.0.2-beta"))
+        assertFalse(AppUpdateChecker.isNewerVersion("v1.0.1", "1.0.1"))
+        assertFalse(AppUpdateChecker.isNewerVersion("v1.0.0", "1.0.2"))
+    }
+
+    @Test
+    fun `app update checker parses github release json and selects release apk asset`() {
+        val sampleJson = """
+            {
+              "tag_name": "v1.0.4",
+              "name": "Prism Browser v1.0.4",
+              "body": "## Changes\n- Added DuckDuckGo default\n- Faster launch",
+              "html_url": "https://github.com/octocat/prism-browser/releases/tag/v1.0.4",
+              "published_at": "2026-11-29T05:00:00Z",
+              "prerelease": false,
+              "draft": false,
+              "assets": [
+                {
+                  "name": "app-debug.apk",
+                  "size": 12000000,
+                  "browser_download_url": "https://github.com/octocat/prism-browser/releases/download/v1.0.4/app-debug.apk"
+                },
+                {
+                  "name": "app-release.apk",
+                  "size": 9500000,
+                  "browser_download_url": "https://github.com/octocat/prism-browser/releases/download/v1.0.4/app-release.apk"
+                }
+              ]
+            }
+        """.trimIndent()
+
+        val parsed = AppUpdateChecker.parseLatestReleaseJson(sampleJson)!!
+        assertEquals("v1.0.4", parsed.tagName)
+        assertEquals("1.0.4", parsed.versionName)
+        assertEquals("Prism Browser v1.0.4", parsed.title)
+        assertEquals("app-release.apk", parsed.apkFileName)
+        assertEquals(
+            "https://github.com/octocat/prism-browser/releases/download/v1.0.4/app-release.apk",
+            parsed.apkDownloadUrl
+        )
+        assertEquals(9500000L, parsed.apkSizeBytes)
+        assertFalse(parsed.isPrerelease)
+
+        val draftJson = """{"tag_name":"v1.0.5","html_url":"https://github.com/a/b","draft":true}"""
+        assertNull(AppUpdateChecker.parseLatestReleaseJson(draftJson))
     }
 }
