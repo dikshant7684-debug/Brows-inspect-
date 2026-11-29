@@ -187,6 +187,29 @@ object InspectorScripts {
     // 2. Fetch & XMLHttpRequest instrumentation (idempotent)
     if (!window.__prismNetworkHooked) {
       window.__prismNetworkHooked = true;
+      window.__prismNetworkHookTime = (typeof performance !== 'undefined' && performance.now) ? performance.now() : 0;
+
+      function summarizeBody(body) {
+        try {
+          if (body === null || body === undefined) return null;
+          if (typeof body === 'string') return body.slice(0, 1500);
+          if (typeof URLSearchParams !== 'undefined' && body instanceof URLSearchParams) return body.toString().slice(0, 1500);
+          if (typeof FormData !== 'undefined' && body instanceof FormData) {
+            var pairs = [];
+            body.forEach(function(v, k) {
+              pairs.push(k + '=' + (typeof v === 'string' ? v.slice(0, 80) : '[File]'));
+            });
+            return '[FormData] ' + pairs.join('&').slice(0, 1400);
+          }
+          if (typeof Blob !== 'undefined' && body instanceof Blob) return '[Blob ' + body.size + ' bytes]';
+          if (typeof ArrayBuffer !== 'undefined' && (body instanceof ArrayBuffer || ArrayBuffer.isView(body))) {
+            return '[Binary ' + body.byteLength + ' bytes]';
+          }
+          return String(body).slice(0, 1500);
+        } catch (_) {
+          return null;
+        }
+      }
 
       var origFetch = window.fetch;
       if (typeof origFetch === 'function') {
@@ -195,6 +218,7 @@ object InspectorScripts {
           var url = '';
           var method = (init && init.method) ? String(init.method).toUpperCase() : 'GET';
           var reqHeaders = {};
+          var reqBody = summarizeBody(init && init.body);
           try {
             if (typeof input === 'string') {
               url = new URL(input, location.href).href;
@@ -234,6 +258,7 @@ object InspectorScripts {
                 size: contentLen > 0 ? contentLen : (computedSize >= 0 ? computedSize : null),
                 requestHeaders: reqHeaders,
                 responseHeaders: respHeaders,
+                requestBodyPreview: reqBody,
                 responsePreview: preview,
                 sourceLayer: 'Fetch Hook',
                 limitationNote: limitNote,
@@ -266,6 +291,7 @@ object InspectorScripts {
               size: null,
               requestHeaders: reqHeaders,
               responseHeaders: {},
+              requestBodyPreview: reqBody,
               responsePreview: null,
               sourceLayer: 'Fetch Hook',
               limitationNote: null,
@@ -298,9 +324,10 @@ object InspectorScripts {
         return origSetHeader.apply(this, arguments);
       };
 
-      XMLHttpRequest.prototype.send = function() {
+      XMLHttpRequest.prototype.send = function(body) {
         var xhr = this;
         var start = performance.now();
+        var reqBody = summarizeBody(body);
         xhr.addEventListener('loadend', function() {
           try {
             var dur = performance.now() - start;
@@ -329,6 +356,7 @@ object InspectorScripts {
               size: size,
               requestHeaders: xhr.__prismReqHeaders || {},
               responseHeaders: respHeaders,
+              requestBodyPreview: reqBody,
               responsePreview: preview,
               sourceLayer: 'XHR Hook',
               limitationNote: null,
@@ -370,7 +398,10 @@ object InspectorScripts {
         var resObs = new PerformanceObserver(function(list) {
           list.getEntries().forEach(function(r) {
             if (!r || !r.name) return;
-            if (r.initiatorType === 'fetch' || r.initiatorType === 'xmlhttprequest') return;
+            var isFetchOrXhr = r.initiatorType === 'fetch' || r.initiatorType === 'xmlhttprequest';
+            if (isFetchOrXhr && typeof window.__prismNetworkHookTime === 'number' && r.startTime >= window.__prismNetworkHookTime) {
+              return;
+            }
             var tSize = (typeof r.transferSize === 'number' && r.transferSize > 0) ? r.transferSize :
               ((typeof r.encodedBodySize === 'number' && r.encodedBodySize > 0) ? r.encodedBodySize : null);
             var limitNote = (tSize === null) ? 'Cross-origin resource without Timing-Allow-Origin: transfer size and headers are hidden by browser.' : null;

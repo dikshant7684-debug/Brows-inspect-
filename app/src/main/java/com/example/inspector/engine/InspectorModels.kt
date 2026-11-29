@@ -113,6 +113,7 @@ data class ConsoleLogEntry(
 
 enum class NetworkResourceType(val label: String) {
     ALL("All"),
+    API("API"),
     FETCH_XHR("Fetch/XHR"),
     JS("JS"),
     CSS("CSS"),
@@ -134,6 +135,7 @@ data class NetworkRequestEntry(
     val responseSizeBytes: Long? = null,
     val requestHeaders: Map<String, String> = emptyMap(),
     val responseHeaders: Map<String, String> = emptyMap(),
+    val requestBodyPreview: String? = null,
     val responsePreview: String? = null,
     val sourceLayer: String = "WebView",
     val limitationNote: String? = null,

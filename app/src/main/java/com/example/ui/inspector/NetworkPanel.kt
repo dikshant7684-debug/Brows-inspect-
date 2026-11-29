@@ -49,6 +49,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.inspector.engine.NetworkMonitor
 import com.example.inspector.engine.NetworkRequestEntry
 import com.example.inspector.engine.NetworkResourceType
 import com.example.inspector.engine.TabInspectionContext
@@ -95,6 +96,7 @@ fun NetworkPanel(
     val filterTabs = remember {
         listOf(
             NetworkResourceType.ALL,
+            NetworkResourceType.API,
             NetworkResourceType.FETCH_XHR,
             NetworkResourceType.JS,
             NetworkResourceType.CSS,
@@ -105,9 +107,17 @@ fun NetworkPanel(
         )
     }
 
+    val apiCount = remember(inspection.networkRequests) {
+        inspection.networkRequests.count { NetworkMonitor.isApiRequest(it) }
+    }
+
     val filteredRequests = remember(inspection.networkRequests, selectedType, searchQuery) {
         inspection.networkRequests.filter { req ->
-            val typeOk = selectedType == NetworkResourceType.ALL || req.resourceType == selectedType
+            val typeOk = when (selectedType) {
+                NetworkResourceType.ALL -> true
+                NetworkResourceType.API -> NetworkMonitor.isApiRequest(req)
+                else -> req.resourceType == selectedType
+            }
             val queryOk = searchQuery.isBlank() ||
                 req.url.contains(searchQuery, ignoreCase = true) ||
                 req.method.contains(searchQuery, ignoreCase = true)
@@ -181,6 +191,11 @@ fun NetworkPanel(
         ) {
             filterTabs.forEach { type ->
                 val active = selectedType == type
+                val chipLabel = if (type == NetworkResourceType.API && apiCount > 0) {
+                    "${type.label} ($apiCount)"
+                } else {
+                    type.label
+                }
                 Box(
                     modifier = Modifier
                         .clip(RoundedCornerShape(6.dp))
@@ -188,9 +203,10 @@ fun NetworkPanel(
                         .border(1.dp, if (active) PrismPurple else HairlineBorder, RoundedCornerShape(6.dp))
                         .clickable { selectedType = type }
                         .padding(horizontal = 9.dp, vertical = 4.dp)
+                        .testTag("network_filter_${type.name.lowercase(Locale.US)}")
                 ) {
                     Text(
-                        text = type.label,
+                        text = chipLabel,
                         style = MaterialTheme.typography.labelSmall,
                         color = if (active) PrismPurpleBright else InkSecondary
                     )
@@ -200,7 +216,7 @@ fun NetworkPanel(
 
         HorizontalDivider(color = SubtleDivider)
 
-        // WebView Limitation Disclosure
+        // WebView Limitation / API Filter Disclosure
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -211,7 +227,11 @@ fun NetworkPanel(
         ) {
             Icon(Icons.Default.Info, contentDescription = null, tint = DevSky, modifier = Modifier.size(14.dp))
             Text(
-                text = "Fetch/XHR exposes full status, headers & body; passive WebView subresources omit response status/body where restricted by Android WebView.",
+                text = if (selectedType == NetworkResourceType.API) {
+                    "Showing all detected API requests (Fetch, XHR, JSON, GraphQL, REST, and non-GET calls)."
+                } else {
+                    "Fetch/XHR exposes full status, headers & body; passive WebView subresources omit response status/body where restricted by Android WebView."
+                },
                 style = MaterialTheme.typography.bodySmall,
                 color = InkMuted,
                 maxLines = 2
@@ -222,8 +242,12 @@ fun NetworkPanel(
 
         if (filteredRequests.isEmpty()) {
             InspectorEmptyState(
-                title = "No matching requests",
-                subtitle = "Reload the page or trigger Fetch/XHR activity to capture live requests."
+                title = if (selectedType == NetworkResourceType.API) "No API requests yet" else "No matching requests",
+                subtitle = if (selectedType == NetworkResourceType.API) {
+                    "Interact with the page or reload to capture live Fetch, XHR, JSON, and REST API requests."
+                } else {
+                    "Reload the page or trigger Fetch/XHR activity to capture live requests."
+                }
             )
         } else {
             LazyColumn(
@@ -242,9 +266,9 @@ fun NetworkPanel(
     inspectedEntry?.let { entry ->
         NetworkDetailDialog(
             entry = entry,
-            onCopyUrl = {
-                clipboard.setText(AnnotatedString(entry.url))
-                onNotify("Request URL copied")
+            onCopyText = { label, text ->
+                clipboard.setText(AnnotatedString(text))
+                onNotify("$label copied")
             },
             onClose = { inspectedEntry = null }
         )
@@ -316,7 +340,7 @@ private fun NetworkRequestRow(
 @Composable
 private fun NetworkDetailDialog(
     entry: NetworkRequestEntry,
-    onCopyUrl: () -> Unit,
+    onCopyText: (String, String) -> Unit,
     onClose: () -> Unit
 ) {
     AlertDialog(
@@ -325,7 +349,7 @@ private fun NetworkDetailDialog(
         title = {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("${entry.method} • ${entry.statusCode?.toString() ?: "Status N/A"}", color = InkPrimary, modifier = Modifier.weight(1f))
-                IconButton(onClick = onCopyUrl, modifier = Modifier.size(32.dp)) {
+                IconButton(onClick = { onCopyText("Request URL", entry.url) }, modifier = Modifier.size(32.dp)) {
                     Icon(Icons.Default.ContentCopy, contentDescription = "Copy URL", tint = PrismPurpleBright, modifier = Modifier.size(16.dp))
                 }
             }
@@ -359,10 +383,44 @@ private fun NetworkDetailDialog(
                 }
 
                 HeaderBlock("REQUEST HEADERS", entry.requestHeaders)
+
+                if (!entry.requestBodyPreview.isNullOrBlank()) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text("REQUEST BODY", style = MaterialTheme.typography.labelSmall, color = InkMuted)
+                        IconButton(onClick = { onCopyText("Request body", entry.requestBodyPreview) }, modifier = Modifier.size(28.dp)) {
+                            Icon(Icons.Default.ContentCopy, contentDescription = "Copy request body", tint = PrismPurpleBright, modifier = Modifier.size(14.dp))
+                        }
+                    }
+                    Text(
+                        text = entry.requestBodyPreview,
+                        fontFamily = JetBrainsMonoFamily,
+                        fontSize = 10.5.sp,
+                        color = InkPrimary,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(ObsidianBase)
+                            .padding(8.dp)
+                    )
+                }
+
                 HeaderBlock("RESPONSE HEADERS", entry.responseHeaders)
 
                 if (!entry.responsePreview.isNullOrBlank()) {
-                    Text("RESPONSE PREVIEW", style = MaterialTheme.typography.labelSmall, color = InkMuted)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text("RESPONSE PREVIEW", style = MaterialTheme.typography.labelSmall, color = InkMuted)
+                        IconButton(onClick = { onCopyText("Response preview", entry.responsePreview) }, modifier = Modifier.size(28.dp)) {
+                            Icon(Icons.Default.ContentCopy, contentDescription = "Copy response", tint = PrismPurpleBright, modifier = Modifier.size(14.dp))
+                        }
+                    }
                     Text(
                         text = entry.responsePreview,
                         fontFamily = JetBrainsMonoFamily,

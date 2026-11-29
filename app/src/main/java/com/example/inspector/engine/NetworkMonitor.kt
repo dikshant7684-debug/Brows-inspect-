@@ -29,6 +29,7 @@ class NetworkMonitor {
                 responseSizeBytes = sizeBytes,
                 requestHeaders = parseHeaderMap(obj.optJSONObject("requestHeaders")),
                 responseHeaders = parseHeaderMap(obj.optJSONObject("responseHeaders")),
+                requestBodyPreview = if (obj.isNull("requestBodyPreview")) null else obj.optString("requestBodyPreview").takeIf { it.isNotBlank() },
                 responsePreview = if (obj.isNull("responsePreview")) null else obj.optString("responsePreview").takeIf { it.isNotBlank() },
                 sourceLayer = obj.optString("sourceLayer", "Page Hook"),
                 limitationNote = if (obj.isNull("limitationNote")) null else obj.optString("limitationNote").takeIf { it.isNotBlank() },
@@ -59,6 +60,7 @@ class NetworkMonitor {
             responseSizeBytes = null,
             requestHeaders = request.requestHeaders?.toMap() ?: emptyMap(),
             responseHeaders = emptyMap(),
+            requestBodyPreview = null,
             responsePreview = null,
             sourceLayer = "WebView Intercept",
             limitationNote = "Observed via WebViewClient.shouldInterceptRequest: Android WebView does not expose HTTP status, response headers, or body for passively observed subresources without replacing Chromium's network stack.",
@@ -70,6 +72,16 @@ class NetworkMonitor {
         existing: List<NetworkRequestEntry>,
         incoming: NetworkRequestEntry
     ): List<NetworkRequestEntry> {
+        // Avoid adding a passive Resource Timing entry when Fetch/XHR hook already captured richer details
+        if (incoming.sourceLayer == "Resource Timing API") {
+            val richerExists = existing.any {
+                it.url == incoming.url &&
+                    (it.sourceLayer == "Fetch Hook" || it.sourceLayer == "XHR Hook") &&
+                    kotlin.math.abs(it.timestamp - incoming.timestamp) < 5000L
+            }
+            if (richerExists) return existing
+        }
+
         // Correlate a richer Fetch/XHR or Resource Timing entry with an earlier passive WebView Intercept entry
         val matchIdx = existing.indexOfLast {
             it.url == incoming.url &&
@@ -103,6 +115,67 @@ class NetworkMonitor {
 
     companion object {
         const val MAX_REQUESTS_PER_TAB = 400
+
+        private val STATIC_ASSET_EXTENSIONS = listOf(
+            ".js", ".mjs", ".css", ".png", ".jpg", ".jpeg", ".webp",
+            ".gif", ".svg", ".ico", ".avif", ".woff2", ".woff", ".ttf",
+            ".otf", ".mp4", ".webm", ".mp3", ".m3u8", ".map"
+        )
+
+        private val API_PATH_MARKERS = listOf(
+            "/api/", "/api.", "/graphql", "/gql", "/v1/", "/v2/", "/v3/", "/v4/",
+            "/rest/", "/rpc/", "/oauth/", "/auth/"
+        )
+
+        fun isApiRequest(entry: NetworkRequestEntry): Boolean {
+            if (entry.resourceType == NetworkResourceType.API ||
+                entry.resourceType == NetworkResourceType.FETCH_XHR ||
+                entry.sourceLayer == "Fetch Hook" ||
+                entry.sourceLayer == "XHR Hook"
+            ) {
+                return true
+            }
+
+            val methodUpper = entry.method.uppercase()
+            if (methodUpper in setOf("POST", "PUT", "PATCH", "DELETE")) {
+                return true
+            }
+
+            val respContentType = entry.responseHeaders.entries
+                .firstOrNull { it.key.equals("content-type", ignoreCase = true) }
+                ?.value?.lowercase().orEmpty()
+            val reqAccept = entry.requestHeaders.entries
+                .firstOrNull { it.key.equals("accept", ignoreCase = true) }
+                ?.value?.lowercase().orEmpty()
+            val reqContentType = entry.requestHeaders.entries
+                .firstOrNull { it.key.equals("content-type", ignoreCase = true) }
+                ?.value?.lowercase().orEmpty()
+
+            if (respContentType.contains("application/json") ||
+                respContentType.contains("application/problem+json") ||
+                respContentType.contains("application/ld+json") ||
+                respContentType.contains("application/graphql") ||
+                respContentType.contains("text/event-stream") ||
+                reqContentType.contains("application/json") ||
+                reqContentType.contains("application/graphql") ||
+                (reqAccept.contains("application/json") && !reqAccept.contains("text/html"))
+            ) {
+                return true
+            }
+
+            val lowerUrl = entry.url.lowercase()
+            val cleanPath = lowerUrl.substringBefore('?').substringBefore('#')
+            if (STATIC_ASSET_EXTENSIONS.any { cleanPath.endsWith(it) }) {
+                return false
+            }
+
+            if (cleanPath.endsWith(".json") || API_PATH_MARKERS.any { cleanPath.contains(it) }) {
+                return true
+            }
+
+            val host = lowerUrl.substringAfter("://", lowerUrl).substringBefore('/')
+            return host.startsWith("api.") || host.contains(".api.")
+        }
 
         fun classifyResourceType(url: String, initiatorOrAccept: String): NetworkResourceType {
             val hint = initiatorOrAccept.lowercase()

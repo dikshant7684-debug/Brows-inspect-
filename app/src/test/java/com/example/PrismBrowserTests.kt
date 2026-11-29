@@ -202,4 +202,58 @@ class PrismBrowserTests {
         val draftJson = """{"tag_name":"v1.0.5","html_url":"https://github.com/a/b","draft":true}"""
         assertNull(AppUpdateChecker.parseLatestReleaseJson(draftJson))
     }
+
+    @Test
+    fun `network monitor identifies all API requests accurately while excluding static assets`() {
+        val fetchCall = NetworkRequestEntry(
+            id = "1",
+            url = "https://example.com/custom-endpoint",
+            method = "GET",
+            resourceType = NetworkResourceType.FETCH_XHR,
+            sourceLayer = "Fetch Hook"
+        )
+        val passiveApiPath = NetworkRequestEntry(
+            id = "2",
+            url = "https://example.com/api/v2/users?page=1",
+            method = "GET",
+            resourceType = NetworkResourceType.OTHER,
+            sourceLayer = "WebView Intercept"
+        )
+        val graphqlPost = NetworkRequestEntry(
+            id = "3",
+            url = "https://example.com/graphql",
+            method = "POST",
+            resourceType = NetworkResourceType.OTHER,
+            sourceLayer = "WebView Intercept"
+        )
+        val jsonHeaderCall = NetworkRequestEntry(
+            id = "4",
+            url = "https://example.com/data",
+            method = "GET",
+            resourceType = NetworkResourceType.OTHER,
+            responseHeaders = mapOf("Content-Type" to "application/json; charset=utf-8"),
+            sourceLayer = "Resource Timing API"
+        )
+        val staticJs = NetworkRequestEntry(
+            id = "5",
+            url = "https://cdn.example.com/api/bundle.js",
+            method = "GET",
+            resourceType = NetworkResourceType.JS,
+            sourceLayer = "WebView Intercept"
+        )
+        val staticImage = NetworkRequestEntry(
+            id = "6",
+            url = "https://example.com/logo.png",
+            method = "GET",
+            resourceType = NetworkResourceType.IMAGES,
+            sourceLayer = "WebView Intercept"
+        )
+
+        assertTrue(NetworkMonitor.isApiRequest(fetchCall))
+        assertTrue(NetworkMonitor.isApiRequest(passiveApiPath))
+        assertTrue(NetworkMonitor.isApiRequest(graphqlPost))
+        assertTrue(NetworkMonitor.isApiRequest(jsonHeaderCall))
+        assertFalse(NetworkMonitor.isApiRequest(staticJs))
+        assertFalse(NetworkMonitor.isApiRequest(staticImage))
+    }
 }
