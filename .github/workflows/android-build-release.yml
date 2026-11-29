@@ -30,11 +30,11 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Set up JDK 17
+      - name: Set up JDK 21
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: "17"
+          java-version: "21"
 
       - name: Decode debug keystore
         run: |
@@ -90,6 +90,13 @@ jobs:
       - name: Build Debug & Release APKs and Release AAB
         run: gradle :app:assembleDebug :app:assembleRelease :app:bundleRelease --no-daemon
 
+      - name: Upload Test Reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: unit-test-reports-${{ github.run_number }}
+          path: app/build/reports/tests/testDebugUnitTest/
+
       - name: Upload Build Artifacts
         uses: actions/upload-artifact@v4
         with:
@@ -98,7 +105,6 @@ jobs:
             app/build/outputs/apk/debug/*.apk
             app/build/outputs/apk/release/*.apk
             app/build/outputs/bundle/release/*.aab
-            app/build/reports/tests/testDebugUnitTest/
 
       - name: Determine Release Tag
         if: github.event_name != 'pull_request'

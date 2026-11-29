@@ -23,7 +23,7 @@
 
 ### GitHub CI/CD Release Workflow (`.github/workflows/android-build-release.yml`)
 - Runs on `push` to `main`/`master`, `v*` tags, `pull_request`, and `workflow_dispatch`.
-- Executes `gradle :app:testDebugUnitTest`, `:app:assembleDebug`, `:app:assembleRelease`, and `:app:bundleRelease` using Gradle `9.3.1` + JDK 17.
+- Executes `gradle :app:testDebugUnitTest`, `:app:assembleDebug`, `:app:assembleRelease`, and `:app:bundleRelease` using Gradle `9.3.1` + JDK 21.
 - Automatically publishes a GitHub Release with Debug APK, Release APK, and Release AAB attached.
 - Optional repository secrets for production signing: `KEYSTORE_BASE64`, `STORE_PASSWORD`, `KEY_PASSWORD` (alias `upload`). When unset, falls back cleanly to an ephemeral CI keystore so releases never fail.
 
