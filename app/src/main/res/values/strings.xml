@@ -1,0 +1,52 @@
+<resources>
+    <string name="app_name">Prism Browser</string>
+
+    <!-- Browser Chrome & Navigation -->
+    <string name="address_bar_placeholder">Search or enter URL</string>
+    <string name="action_back">Go back</string>
+    <string name="action_forward">Go forward</string>
+    <string name="action_reload">Reload page</string>
+    <string name="action_stop">Stop loading</string>
+    <string name="action_tabs">Switch tabs</string>
+    <string name="action_inspect">Toggle website inspector</string>
+    <string name="action_menu">Browser menu</string>
+    <string name="action_new_tab">New tab</string>
+    <string name="action_new_private_tab">New private tab</string>
+    <string name="action_close_tab">Close tab</string>
+    <string name="action_bookmark">Bookmark page</string>
+    <string name="action_share">Share page</string>
+    <string name="action_find_in_page">Find in page</string>
+    <string name="action_desktop_site">Desktop site</string>
+    <string name="action_fullscreen">Full-screen mode</string>
+    <string name="action_exit_fullscreen">Exit full-screen</string>
+    <string name="action_close">Close</string>
+    <string name="action_clear">Clear</string>
+    <string name="action_copy">Copy</string>
+    <string name="action_refresh">Refresh</string>
+
+    <!-- Library & Settings -->
+    <string name="title_bookmarks">Bookmarks</string>
+    <string name="title_history">History</string>
+    <string name="title_downloads">Downloads</string>
+    <string name="title_settings">Settings</string>
+    <string name="title_site_permissions">Website Permissions</string>
+    <string name="title_clear_data">Clear Browsing Data</string>
+
+    <!-- Inspector Panels -->
+    <string name="inspector_elements">Elements</string>
+    <string name="inspector_styles">Styles</string>
+    <string name="inspector_console">Console</string>
+    <string name="inspector_network">Network</string>
+    <string name="inspector_performance">Perf</string>
+    <string name="inspector_responsive">Device</string>
+    <string name="inspector_pick_element">Pick element on page</string>
+    <string name="inspector_local_edits_notice">Local preview only — edits affect this tab and never modify the remote website server.</string>
+
+    <!-- Security -->
+    <string name="ssl_warning_title">Connection Is Not Private</string>
+    <string name="ssl_go_back">Back to Safety</string>
+    <string name="permission_dialog_title">Website Permission Request</string>
+    <string name="permission_allow">Allow</string>
+    <string name="permission_deny">Deny</string>
+    <string name="private_mode_badge">Private</string>
+</resources>

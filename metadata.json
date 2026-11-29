@@ -1,0 +1,6 @@
+{
+  "name": "Prism Browser",
+  "description": "Fast Android mobile browser with a built-in real-time website inspection and debugging engine (DOM, CSS, Console, Network, Performance, and Responsive Preview).",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
