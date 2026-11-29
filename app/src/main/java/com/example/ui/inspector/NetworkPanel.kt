@@ -70,6 +70,7 @@ import com.example.ui.theme.PrismPurple
 import com.example.ui.theme.PrismPurpleBright
 import com.example.ui.theme.PrismPurpleContainer
 import com.example.ui.theme.SubtleDivider
+import java.util.Locale
 
 @Composable
 fun NetworkPanel(
@@ -407,7 +408,7 @@ fun formatBytes(bytes: Long?): String {
     if (bytes == null || bytes < 0L) return "N/A"
     return when {
         bytes < 1024 -> "${bytes}B"
-        bytes < 1024 * 1024 -> String.format("%.1fKB", bytes / 1024.0)
-        else -> String.format("%.2fMB", bytes / (1024.0 * 1024.0))
+        bytes < 1024 * 1024 -> String.format(Locale.US, "%.1fKB", bytes / 1024.0)
+        else -> String.format(Locale.US, "%.2fMB", bytes / (1024.0 * 1024.0))
     }
 }

@@ -3,12 +3,12 @@ package com.example.viewmodel
 import android.app.Application
 import android.app.DownloadManager
 import android.content.Context
-import android.net.Uri
 import android.os.Environment
 import android.view.View
 import android.webkit.CookieManager
 import android.webkit.WebChromeClient
 import android.webkit.WebView
+import androidx.core.net.toUri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.browser.engine.BrowserEngine
@@ -640,7 +640,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         viewModelScope.launch {
             try {
                 val dm = getApplication<Application>().getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
-                val req = DownloadManager.Request(Uri.parse(info.url)).apply {
+                val req = DownloadManager.Request(info.url.toUri()).apply {
                     setTitle(fileName)
                     setDescription("Downloading via Prism Browser")
                     if (!info.mimeType.isNullOrBlank()) setMimeType(info.mimeType)

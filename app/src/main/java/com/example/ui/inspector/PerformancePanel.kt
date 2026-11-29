@@ -43,6 +43,7 @@ import com.example.ui.theme.InkSecondary
 import com.example.ui.theme.JetBrainsMonoFamily
 import com.example.ui.theme.PrismPurpleBright
 import com.example.ui.theme.SubtleDivider
+import java.util.Locale
 
 @Composable
 fun PerformancePanel(
@@ -132,7 +133,7 @@ fun PerformancePanel(
                         )
                         MetricTile(
                             label = "CLS",
-                            value = perf.clsScore?.let { String.format("%.3f", it) } ?: "Unavailable",
+                            value = perf.clsScore?.let { String.format(Locale.US, "%.3f", it) } ?: "Unavailable",
                             accent = when {
                                 perf.clsScore == null -> InkMuted
                                 perf.clsScore <= 0.1 -> DevEmerald

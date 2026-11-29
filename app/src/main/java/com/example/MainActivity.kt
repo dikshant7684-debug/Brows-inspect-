@@ -1,7 +1,6 @@
 package com.example
 
 import android.content.Intent
-import android.net.Uri
 import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.ComponentActivity
@@ -44,6 +43,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.net.toUri
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -129,7 +129,7 @@ fun PrismBrowserApp(viewModel: BrowserViewModel) {
                 }
                 is BrowserEvent.OpenExternalIntent -> {
                     runCatching {
-                        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(event.url))
+                        val intent = Intent(Intent.ACTION_VIEW, event.url.toUri())
                         context.startActivity(intent)
                     }.onFailure {
                         Toast.makeText(context, "No app available to open this link", Toast.LENGTH_SHORT).show()
